@@ -1,0 +1,962 @@
+<!DOCTYPE html>
+<html lang="de">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Der Zahlen-Pilot: Stellenwertsystem</title>
+    <script src="https://cdn.tailwindcss.com"></script>
+    <style>
+        /* Schriftart für einen klaren, modernen Look */
+        @import url('https://fonts.googleapis.com/css2?family=Inter:wght@400;600;700&display=swap');
+        body {
+            font-family: 'Inter', sans-serif;
+            background-color: #f7f9fc; /* Sehr helles Blau */
+            position: relative; /* Wichtig für absolute Stern-Positionierung */
+        }
+        /* Spezifisches Styling für die Ziffern in der Tabelle */
+        .digit-cell {
+            min-width: 3rem; /* Mindestbreite für die Spalten */
+            height: 3rem;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            font-size: 1.25rem;
+            font-weight: 700;
+            transition: all 0.3s ease;
+            box-shadow: inset 0 1px 3px rgba(0, 0, 0, 0.1);
+        }
+        /* Scrollbar für die Tabelle auf kleinen Geräten */
+        .table-container {
+            overflow-x: auto;
+            max-width: 100%;
+        }
+        /* Hervorhebung für aktive Zelle */
+        .highlight {
+            animation: pulse-border 0.8s ease-out forwards;
+        }
+
+        @keyframes pulse-border {
+            0% { transform: scale(1); box-shadow: 0 0 0 0 rgba(37, 99, 235, 0.7); }
+            50% { transform: scale(1.02); box-shadow: 0 0 0 5px rgba(37, 99, 235, 0); }
+            100% { transform: scale(1); box-shadow: 0 0 0 0 rgba(37, 99, 235, 0.7); }
+        }
+
+        .card {
+            display: inline-flex;
+            align-items: center;
+            justify-content: center;
+            width: 3rem;
+            height: 4.5rem;
+            background: linear-gradient(145deg, #ffffff, #f0f0f0);
+            border-radius: 0.5rem;
+            font-size: 2rem;
+            font-weight: 900;
+            color: #3b82f6;
+            box-shadow: 0 4px 6px rgba(0, 0, 0, 0.1), 0 1px 3px rgba(0, 0, 0, 0.08);
+            border: 3px solid #60a5fa;
+            transform: rotate(calc((var(--i, 0) - 2) * 2deg));
+            margin: 0 0.5rem;
+        }
+        
+        /* Neuer Stil für den Sternen-Container am rechten Rand */
+        #starContainer {
+            position: fixed;
+            top: 0;
+            right: 0;
+            width: 50px; /* Breite für die Sterne */
+            height: 100%;
+            pointer-events: none; /* Klicks durchlassen */
+            z-index: 1000;
+            display: flex;
+            flex-direction: column;
+            align-items: flex-end;
+            padding-top: 10px;
+        }
+        
+        /* Animationsstil für einzelne, fliegende Sterne */
+        @keyframes flyToRight {
+            0% { opacity: 1; transform: translate(var(--x-start), var(--y-start)) scale(0.5); }
+            50% { opacity: 1; transform: translate(var(--x-middle), var(--y-middle)) scale(1.2); }
+            100% { opacity: 1; transform: translate(var(--x-end), var(--y-end)) scale(1); }
+        }
+
+        .flying-star {
+            position: absolute;
+            font-size: 2rem;
+            animation: flyToRight 2s ease-in-out forwards;
+            filter: drop-shadow(0 0 4px rgba(255, 255, 0, 0.8));
+        }
+
+        /* Stil für gesammelte Sterne im Container */
+        .collected-star {
+            font-size: 1.5rem;
+            margin-bottom: 5px;
+            filter: drop-shadow(0 0 2px rgba(255, 255, 0, 0.5));
+            transition: transform 0.3s;
+        }
+
+        /* Stil für die Motivations-Nachricht */
+        #motivationPopup {
+            position: fixed;
+            top: 50%;
+            left: 50%;
+            transform: translate(-50%, -50%);
+            background: rgba(0, 0, 0, 0.8);
+            color: white;
+            padding: 20px 40px;
+            border-radius: 12px;
+            font-size: 2rem;
+            font-weight: bold;
+            text-align: center;
+            opacity: 0;
+            transition: opacity 0.5s, transform 0.5s;
+            box-shadow: 0 10px 25px rgba(0, 0, 0, 0.5);
+            z-index: 1001;
+        }
+
+    </style>
+</head>
+<body class="p-4 md:p-8">
+
+    <!-- Sternen-Sammel-Container am rechten Rand -->
+    <div id="starContainer"></div>
+    
+    <!-- Motivations-Popup -->
+    <div id="motivationPopup" class="hidden"></div>
+
+    <div id="app" class="max-w-6xl mx-auto bg-white p-6 md:p-10 rounded-xl shadow-2xl">
+        <header class="text-center mb-8 flex flex-col md:flex-row justify-between items-center">
+            <button id="pilotButton" onclick="showView('pilot')" class="order-3 md:order-1 mt-4 md:mt-0 py-2 px-4 rounded-lg font-bold transition duration-300 bg-blue-500 text-white hover:bg-blue-600 shadow-md hidden">
+                Zurück zum Zahlen-Pilot 🚀
+            </button>
+            <h1 class="text-3xl md:text-4xl font-extrabold text-blue-700 mb-2 mx-auto order-1 md:order-2">Der Zahlen-Pilot 🚀</h1>
+            <button id="exerciseButton" onclick="showView('exercises')" class="order-2 md:order-3 py-2 px-4 rounded-lg font-bold transition duration-300 bg-green-500 text-white hover:bg-green-600 shadow-md">
+                Zu den Übungen 🧠
+            </button>
+        </header>
+
+        <!-- PILOT ANSICHT -->
+        <div id="pilotContainer">
+            <!-- Eingabebereich -->
+            <section class="mb-10 p-6 bg-blue-50 rounded-lg shadow-inner">
+                <label for="numberInput" class="block text-lg font-semibold text-blue-800 mb-2">
+                    Gib eine große Zahl ein (bis zu 12 Stellen):
+                </label>
+                <input
+                    type="text"
+                    id="numberInput"
+                    oninput="processNumber()"
+                    class="w-full p-3 text-xl border-4 border-blue-400 rounded-lg focus:outline-none focus:border-blue-600 transition duration-150 shadow-md"
+                    placeholder="z.B. 4070013825"
+                    maxlength="12"
+                >
+                <p id="error-message" class="mt-2 text-red-600 font-medium hidden">Bitte nur Ziffern (0-9) eingeben.</p>
+            </section>
+
+            <!-- Stellenwerttafel -->
+            <h2 class="text-2xl font-bold text-gray-800 mb-4 border-b pb-2">1. Die Stellenwerttafel</h2>
+
+            <div class="table-container mb-10">
+                <div id="placeValueTable" class="inline-flex border border-gray-300 rounded-lg shadow-lg">
+                    <!-- Tabelle wird dynamisch mit JavaScript befüllt -->
+                </div>
+            </div>
+
+
+            <!-- Summenschreibweise -->
+            <h2 class="text-2xl font-bold text-gray-800 mb-4 border-b pb-2">2. Die Summenschreibweise</h2>
+            <div class="p-5 bg-purple-50 rounded-lg shadow-md mb-10">
+                <p id="expandedFormDisplay" class="text-lg md:text-xl font-mono text-purple-800 break-words">
+                    Gib eine Zahl ein, um die Summenschreibweise zu sehen.
+                </p>
+            </div>
+
+            <!-- Wert der Ziffern -->
+            <h2 class="text-2xl font-bold text-gray-800 mb-4 border-b pb-2">3. Der Wert jeder Ziffer</h2>
+            <div id="digitValueDisplay" class="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-4">
+                <p class="text-gray-500">Nach Eingabe der Zahl werden hier die Werte der einzelnen Ziffern angezeigt.</p>
+            </div>
+            
+            <!-- Zahl in Worten -->
+            <h2 class="text-2xl font-bold text-gray-800 mb-4 mt-8 border-b pb-2">4. Die Zahl in Worten</h2>
+            <div class="p-5 bg-yellow-50 rounded-lg shadow-md">
+                <p id="wordFormDisplay" class="text-xl font-semibold text-gray-800">
+                    Gib eine Zahl ein, um zu sehen, wie sie ausgeschrieben wird.
+                </p>
+            </div>
+        </div>
+        
+        <!-- ÜBUNGS ANSICHT -->
+        <div id="exerciseContainer" class="hidden p-4">
+            <h2 class="text-3xl font-bold text-green-700 mb-6 border-b-2 pb-2">Interaktive Übungen</h2>
+            
+            <div id="levelSelector" class="mb-8 p-4 bg-green-100 rounded-lg">
+                <p class="text-lg font-semibold text-green-800 mb-3">Wähle dein Level:</p>
+                <div class="grid grid-cols-1 sm:grid-cols-3 gap-4">
+                    <button onclick="startExercise(1)" class="level-btn bg-green-500 hover:bg-green-600 text-white p-3 rounded-lg font-bold shadow-lg transition duration-150">Level 1: Stelle bestimmen (Einfach)</button>
+                    <button onclick="startExercise(2)" class="level-btn bg-yellow-500 hover:bg-yellow-600 text-white p-3 rounded-lg font-bold shadow-lg transition duration-150">Level 2: Zahlenschreibweise (Mittel)</button>
+                    <button onclick="startExercise(3)" class="level-btn bg-red-500 hover:bg-red-600 text-white p-3 rounded-lg font-bold shadow-lg transition duration-150">Level 3: Ziffern-Rätsel (Schwer)</button>
+                </div>
+            </div>
+
+            <div id="exerciseArea" class="p-6 bg-white rounded-lg shadow-xl border border-gray-200 min-h-[300px]">
+                <p class="text-gray-600 italic">Wähle ein Level, um zu starten.</p>
+            </div>
+        </div>
+    </div>
+
+    <script>
+        // Globale Variablen
+        const placeValues = [
+            { name: "HMrd", factor: 100000000000, color: "red-400" },
+            { name: "ZMrd", factor: 10000000000, color: "red-400" },
+            { name: "EMrd", factor: 1000000000, color: "red-400" },
+            { name: "HMio", factor: 100000000, color: "green-400" },
+            { name: "ZMio", factor: 10000000, color: "green-400" },
+            { name: "EMio", factor: 1000000, color: "green-400" },
+            { name: "HT", factor: 100000, color: "yellow-400" },
+            { name: "ZT", factor: 10000, color: "yellow-400" },
+            { name: "T", factor: 1000, color: "yellow-400" },
+            { name: "H", factor: 100, color: "blue-400" },
+            { name: "Z", factor: 10, color: "blue-400" },
+            { name: "E", factor: 1, color: "blue-400" }
+        ];
+
+        const motivationalPhrases = [
+            "Klasse gemacht!",
+            "Du bist ein Mathe-Star!",
+            "Einfach großartig!",
+            "Weiter so!",
+            "Perfekt gelöst!",
+            "Du rockst die Zahlen!",
+            "Genial!",
+            "Super Leistung!"
+        ];
+
+        let currentExercise = null; // Speichert die aktuelle Aufgabe und Lösung
+        let starCount = 0; // Zählt die gesammelten Sterne
+
+        const inputField = document.getElementById('numberInput');
+        const pilotContainer = document.getElementById('pilotContainer');
+        const exerciseContainer = document.getElementById('exerciseContainer');
+        const pilotButton = document.getElementById('pilotButton');
+        const exerciseButton = document.getElementById('exerciseButton');
+
+        const placeValueTable = document.getElementById('placeValueTable');
+        const expandedFormDisplay = document.getElementById('expandedFormDisplay');
+        const digitValueDisplay = document.getElementById('digitValueDisplay');
+        const wordFormDisplay = document.getElementById('wordFormDisplay');
+        const errorMessage = document.getElementById('error-message');
+        const exerciseArea = document.getElementById('exerciseArea');
+        const starContainer = document.getElementById('starContainer');
+        const motivationPopup = document.getElementById('motivationPopup');
+
+        // --- HILFSFUNKTIONEN ---
+
+        /**
+         * Hilfsfunktion zum Formatieren von Zahlen mit Tausender-Trennzeichen (Punkt in DE).
+         */
+        function formatNumber(num) {
+            return new Intl.NumberFormat('de-DE').format(num);
+        }
+
+        /**
+         * Zeigt eine motivierende Nachricht an.
+         */
+        function displayMotivation() {
+            const phrase = motivationalPhrases[Math.floor(Math.random() * motivationalPhrases.length)];
+            
+            motivationPopup.textContent = phrase;
+            motivationPopup.classList.remove('hidden');
+            
+            // Animation starten: kurz anzeigen, dann ausblenden
+            setTimeout(() => {
+                motivationPopup.style.opacity = 1;
+                motivationPopup.style.transform = 'translate(-50%, -50%) scale(1)';
+            }, 10);
+
+            setTimeout(() => {
+                motivationPopup.style.opacity = 0;
+                motivationPopup.style.transform = 'translate(-50%, -50%) scale(0.9)';
+            }, 1500);
+
+            setTimeout(() => {
+                motivationPopup.classList.add('hidden');
+            }, 2000);
+        }
+        
+        /**
+         * Fügt einen animierten Stern hinzu, der zum rechten Rand fliegt.
+         */
+        function addStar() {
+            const star = document.createElement('div');
+            star.innerHTML = '⭐'; // Emoji Stern
+            star.classList.add('flying-star');
+            
+            // Zufälliger Startpunkt am oberen Rand
+            const startX = Math.random() * window.innerWidth; 
+            const startY = 0; 
+            
+            // Zielkoordinaten für den gesammelten Stern am rechten Rand
+            const targetY = 10 + (starCount * 30); // 30px pro Stern
+            const targetX = window.innerWidth - 30; // 30px vom rechten Rand
+
+            star.style.setProperty('--x-start', `${startX - targetX}px`);
+            star.style.setProperty('--y-start', `${startY - targetY}px`);
+            star.style.setProperty('--x-middle', `${(startX + targetX) / 2 - targetX}px`); // Mitte
+            star.style.setProperty('--y-middle', `${(startY + targetY) / 2 - targetY + 50}px`); // Mitte
+            star.style.setProperty('--x-end', `0px`);
+            star.style.setProperty('--y-end', `0px`);
+            
+            // Damit der Stern korrekt positioniert ist, muss er relativ zur App positioniert werden
+            star.style.top = `${targetY}px`;
+            star.style.left = `${targetX}px`;
+
+            document.body.appendChild(star);
+            
+            // Nach der Animation den Stern in den Sammel-Container verschieben
+            setTimeout(() => {
+                star.remove();
+                
+                const collectedStar = document.createElement('div');
+                collectedStar.innerHTML = '⭐';
+                collectedStar.classList.add('collected-star');
+                
+                // Füge den Stern an den Anfang des Containers, damit er von oben nach unten gestapelt wird
+                starContainer.prepend(collectedStar);
+                starCount++; 
+            }, 2000);
+        }
+
+        /**
+         * Konvertiert eine 3-stellige Zahl in deutsche Wörter. (Fehlerkorrigiert)
+         */
+        function numberBlockToGerman(block, isLastBlock, isThousandsBlock) {
+            const num = parseInt(block, 10);
+            if (num === 0) return '';
+            
+            const units = ['', 'ein', 'zwei', 'drei', 'vier', 'fünf', 'sechs', 'sieben', 'acht', 'neun'];
+            const tens = ['', 'zehn', 'zwanzig', 'dreißig', 'vierzig', 'fünfzig', 'sechzig', 'siebzig', 'achtzig', 'neunzig'];
+            
+            let result = '';
+            const h = Math.floor(num / 100);
+            if (h > 0) { result += units[h] + 'hundert'; }
+
+            let remainder = num % 100;
+            
+            if (remainder > 0) {
+                if (remainder === 11) result += 'elf';
+                else if (remainder === 12) result += 'zwölf';
+                else if (remainder === 16) result += 'sechzehn';
+                else if (remainder === 17) result += 'siebzehn';
+                else if (remainder > 10 && remainder < 20) {
+                    result += units[remainder % 10] + 'zehn';
+                } else {
+                    const z = Math.floor(remainder / 10);
+                    const e = remainder % 10;
+                    
+                    let part = '';
+                    
+                    if (e > 0) {
+                        let unitStr = units[e];
+                        
+                        if (e === 1) {
+                            if (isLastBlock || z === 0 && h === 0 && !isThousandsBlock) {
+                                unitStr = 'eins';
+                            } else if (isThousandsBlock && num === 1) {
+                                unitStr = 'ein';
+                            } else {
+                                unitStr = 'ein';
+                            }
+                        }
+                        
+                        if (z > 0) {
+                            part += unitStr + 'und';
+                        } else if (h === 0 && e > 0 && num === e && isLastBlock) {
+                            // Speziell für Zahlen von 1 bis 9 am Ende
+                            part += unitStr;
+                        } else if (h > 0 && e > 0) {
+                            part += units[e];
+                        } else if (h === 0 && e > 0) {
+                            part += units[e];
+                        }
+                    }
+                    
+                    if (z > 0) {
+                        let tenStr = tens[z];
+                        if (z === 2) tenStr = 'zwanzig';
+                        else if (z === 3) tenStr = 'dreißig';
+                        else if (z === 6) tenStr = 'sechzig';
+                        else if (z === 7) tenStr = 'siebzig';
+                        
+                        part += tenStr;
+                    } 
+                    
+                    if (remainder === 10) part = 'zehn';
+                    
+                    result += part;
+                }
+            } else if (h === 0 && num > 0) {
+                 result += units[num];
+                 if (num === 1) {
+                    if (isLastBlock) result = 'eins';
+                    else if (isThousandsBlock) result = 'ein';
+                    else result = 'ein'; 
+                 }
+            }
+            
+            if (remainder > 19 && remainder % 10 === 1) {
+                if (result.match(/einund/)) {
+                    result = result.replace(/einund/, 'einsund');
+                }
+            } else if (num === 1 && !isLastBlock && !isThousandsBlock && remainder === 1) {
+                result = 'ein';
+            }
+            
+            return result;
+        }
+
+
+        /**
+         * Konvertiert die gesamte Zahl in deutsche Wörter, inklusive Farb-Highlighting.
+         */
+        function fullNumberToGerman(digits) {
+            if (digits.every(d => d === '0')) return 'Null';
+
+            const blocks = [
+                digits.slice(0, 3).join(''),
+                digits.slice(3, 6).join(''),
+                digits.slice(6, 9).join(''),
+                digits.slice(9, 12).join('')
+            ];
+
+            let finalResult = [];
+            // Angepasst für Tailwind (damit die Farben generiert werden)
+            const colorClasses = ['text-red-700', 'text-green-700', 'text-amber-700', 'text-blue-700'];
+
+            for (let i = 0; i < 4; i++) {
+                const block = blocks[i];
+                const blockValue = parseInt(block, 10);
+                const isLastBlock = (i === 3);
+                const isThousandsBlock = (i === 2);
+                
+                if (blockValue > 0) {
+                    let word = numberBlockToGerman(block, isLastBlock, isThousandsBlock);
+                    let coloredText = '';
+
+                    if (i === 0) { // Milliarden
+                        // Bei 1 ist es "eine Milliarde", sonst "X Milliarden"
+                        let className = (blockValue === 1) ? 'eine Milliarde' : word + ' Milliarden';
+                        coloredText = `<span class="${colorClasses[i]}">${className}</span>`;
+                    } else if (i === 1) { // Millionen
+                        let className = (blockValue === 1) ? 'eine Million' : word + ' Millionen';
+                        coloredText = `<span class="${colorClasses[i]}">${className}</span>`;
+                    } else if (i === 2) { // Tausender
+                        let className;
+                        if (blockValue === 1) {
+                            className = 'eintausend';
+                        } else if (blockValue < 1000) {
+                            className = word + 'tausend';
+                        } else {
+                            className = word + 'tausend'; 
+                        }
+                        
+                        coloredText = `<span class="${colorClasses[i]}">${className}</span>`;
+                    } else { // Einer-Block
+                        coloredText = `<span class="${colorClasses[i]}">${word}</span>`;
+                    }
+                    
+                    finalResult.push(coloredText);
+                }
+            }
+            
+            let finalString = finalResult.join(' ').trim();
+            // Ersten Buchstaben groß schreiben
+            if (finalString.length > 0) {
+                const firstSpanMatch = finalString.match(/<span[^>]*>([^<]+)<\/span>/);
+                if (firstSpanMatch) {
+                    const originalText = firstSpanMatch[1];
+                    const capitalizedText = originalText.charAt(0).toUpperCase() + originalText.slice(1);
+                    finalString = finalString.replace(originalText, capitalizedText);
+                }
+            }
+            return finalString;
+        }
+
+        // --- HAUPT ANSICHT LOGIK ---
+
+        /**
+         * Schaltet zwischen Pilot-Ansicht und Übungs-Ansicht.
+         */
+        function showView(viewName) {
+            if (viewName === 'pilot') {
+                pilotContainer.classList.remove('hidden');
+                exerciseContainer.classList.add('hidden');
+                pilotButton.classList.add('hidden');
+                exerciseButton.classList.remove('hidden');
+            } else if (viewName === 'exercises') {
+                pilotContainer.classList.add('hidden');
+                exerciseContainer.classList.remove('hidden');
+                pilotButton.classList.remove('hidden');
+                exerciseButton.classList.add('hidden');
+                exerciseArea.innerHTML = '<p class="text-gray-600 italic">Wähle ein Level, um zu starten.</p>';
+                currentExercise = null;
+            }
+        }
+
+        /**
+         * Setzt die Anzeige auf den Anfangszustand zurück.
+         */
+        function resetDisplay() {
+            initializeTable();
+            expandedFormDisplay.textContent = 'Gib eine Zahl ein, um die Summenschreibweise zu sehen.';
+            digitValueDisplay.innerHTML = '<p class="text-gray-500">Nach Eingabe der Zahl werden hier die Werte der einzelnen Ziffern angezeigt.</p>';
+            wordFormDisplay.textContent = 'Gib eine Zahl ein, um zu sehen, wie sie ausgeschrieben wird.';
+        }
+
+        /**
+         * Initialisiert die Stellenwerttafel (wird beim Laden und Reset aufgerufen).
+         */
+        function initializeTable() {
+            placeValueTable.innerHTML = `
+                <div id="tableHeader" class="flex flex-col">
+                    <div class="flex">
+                        <div class="text-center text-xs font-bold text-white bg-red-600 p-2 border-r border-gray-400 w-[9rem] rounded-tl-lg">Milliarden</div>
+                        <div class="text-center text-xs font-bold text-white bg-green-600 p-2 border-r border-gray-400 w-[9rem]">Millionen</div>
+                        <div class="text-center text-xs font-bold text-white bg-yellow-600 p-2 border-r border-gray-400 w-[9rem]">Tausender</div>
+                        <div class="text-center text-xs font-bold text-white bg-blue-600 p-2 w-[9rem] rounded-tr-lg">Einer</div>
+                    </div>
+                    <div class="flex">
+                        <div class="flex flex-col">
+                            <div class="p-1 text-xs font-semibold text-gray-700 bg-red-200 border-b border-gray-400 w-[9rem] flex justify-around"><span>H</span><span>Z</span><span>E</span></div>
+                            <div id="digitRow-Mrd" class="flex">
+                                <div id="cell-0" class="digit-cell border-r border-gray-300 w-[3rem] bg-red-100">0</div>
+                                <div id="cell-1" class="digit-cell border-r border-gray-300 w-[3rem] bg-red-100">0</div>
+                                <div id="cell-2" class="digit-cell border-r border-gray-300 w-[3rem] bg-red-100">0</div>
+                            </div>
+                        </div>
+                        <div class="flex flex-col">
+                            <div class="p-1 text-xs font-semibold text-gray-700 bg-green-200 border-b border-gray-400 w-[9rem] flex justify-around"><span>H</span><span>Z</span><span>E</span></div>
+                            <div id="digitRow-Mio" class="flex">
+                                <div id="cell-3" class="digit-cell border-r border-gray-300 w-[3rem] bg-green-100">0</div>
+                                <div id="cell-4" class="digit-cell border-r border-gray-300 w-[3rem] bg-green-100">0</div>
+                                <div id="cell-5" class="digit-cell border-r border-gray-300 w-[3rem] bg-green-100">0</div>
+                            </div>
+                        </div>
+                        <div class="flex flex-col">
+                            <div class="p-1 text-xs font-semibold text-gray-700 bg-yellow-200 border-b border-gray-400 w-[9rem] flex justify-around"><span>H</span><span>Z</span><span>E</span></div>
+                            <div id="digitRow-Tsd" class="flex">
+                                <div id="cell-6" class="digit-cell border-r border-gray-300 w-[3rem] bg-yellow-100">0</div>
+                                <div id="cell-7" class="digit-cell border-r border-gray-300 w-[3rem] bg-yellow-100">0</div>
+                                <div id="cell-8" class="digit-cell border-r border-gray-300 w-[3rem] bg-yellow-100">0</div>
+                            </div>
+                        </div>
+                        <div class="flex flex-col">
+                            <div class="p-1 text-xs font-semibold text-gray-700 bg-blue-200 border-b border-gray-400 w-[9rem] flex justify-around"><span>H</span><span>Z</span><span>E</span></div>
+                            <div id="digitRow-Einer" class="flex">
+                                <div id="cell-9" class="digit-cell border-r border-gray-300 w-[3rem] bg-blue-100">0</div>
+                                <div id="cell-10" class="digit-cell border-r border-gray-300 w-[3rem] bg-blue-100">0</div>
+                                <div id="cell-11" class="digit-cell w-[3rem] bg-blue-100">0</div>
+                            </div>
+                        </div>
+                    </div>
+                </div>
+            `;
+        }
+        
+        // Die Funktion processNumber bleibt unverändert, da sie nur für die PILOT-Ansicht gilt.
+        function processNumber() {
+            let numberString = inputField.value.replace(/\./g, '').trim(); 
+            
+            if (/[^0-9]/.test(numberString)) {
+                errorMessage.classList.remove('hidden');
+                return;
+            }
+            errorMessage.classList.add('hidden');
+
+            if (numberString === '') {
+                resetDisplay();
+                return;
+            }
+            
+            if (numberString.length > 1 && numberString.startsWith('0')) {
+                let trimmedNumber = numberString.replace(/^0+/, '');
+                numberString = trimmedNumber === '' ? '0' : trimmedNumber;
+                inputField.value = numberString;
+            }
+
+            const paddedNumber = numberString.padStart(placeValues.length, '0');
+            const digits = paddedNumber.split('');
+
+            let hasNonZero = false;
+            
+            digits.forEach((digit, index) => {
+                const cell = document.getElementById(`cell-${index}`);
+                if (!cell) return;
+
+                const isLeadingZero = digit === '0' && !hasNonZero && index < digits.length - 1;
+
+                cell.classList.remove('highlight');
+                void cell.offsetWidth;
+                cell.classList.add('highlight');
+
+                if (isLeadingZero) {
+                    cell.textContent = '';
+                    cell.classList.remove('text-gray-900');
+                    cell.classList.add('text-gray-400');
+                    cell.style.backgroundColor = 'white';
+                } else {
+                    cell.textContent = digit;
+                    cell.classList.remove('text-gray-400');
+                    cell.classList.add('text-gray-900');
+                    
+                    const baseClass = placeValues[index].color.replace('400', '100');
+                    const colorMap = {
+                        'red-100': '#fee2e2', 'green-100': '#dcfce7', 'yellow-100': '#fef9c3', 'blue-100': '#dbeafe'
+                    };
+                    cell.style.backgroundColor = colorMap[baseClass] || '#ffffff';
+
+                    if (digit !== '0') {
+                        hasNonZero = true;
+                    }
+                }
+                
+                setTimeout(() => cell.classList.remove('highlight'), 800);
+            });
+
+            updateDecomposition(digits);
+            wordFormDisplay.innerHTML = fullNumberToGerman(digits);
+        }
+
+        function updateDecomposition(digits) {
+            let expandedForm = [];
+            let valueDisplayHTML = '';
+            
+            digits.forEach((digit, index) => {
+                const val = parseInt(digit);
+                const factor = placeValues[index].factor;
+                
+                if (val > 0) {
+                    const placeValueName = placeValues[index].name;
+                    const digitValue = val * factor;
+                    
+                    expandedForm.push(`${val} &times; ${formatNumber(factor)}`);
+
+                    valueDisplayHTML += `
+                        <div class="bg-white p-4 rounded-lg shadow-md border-l-4 border-${placeValues[index].color}">
+                            <p class="text-sm text-gray-500 font-medium">${placeValueName} (${formatNumber(factor)})</p>
+                            <p class="text-xl font-bold text-gray-900 mt-1">
+                                ${digit} Ziffer ist <span class="text-${placeValues[index].color} text-2xl">${formatNumber(digitValue)}</span> wert.
+                            </p>
+                        </div>
+                    `;
+                }
+            });
+
+            if (expandedForm.length > 0) {
+                expandedFormDisplay.innerHTML = '(' + expandedForm.join(' + ') + ')';
+                digitValueDisplay.innerHTML = valueDisplayHTML;
+            } else {
+                expandedFormDisplay.textContent = '0';
+                digitValueDisplay.innerHTML = '<p class="text-gray-500">Die Zahl ist Null oder ungültig.</p>';
+            }
+        }
+        
+        /**
+         * Gibt den vollen deutschen Namen der Stelle zurück.
+         */
+        function getPVSuffix(name) {
+            if (name.endsWith('Mrd')) {
+                if (name === 'EMrd') return 'Einer Milliarden';
+                if (name === 'ZMrd') return 'Zehner Milliarden';
+                return 'Hunderter Milliarden';
+            }
+            if (name.endsWith('Mio')) {
+                if (name === 'EMio') return 'Einer Millionen';
+                if (name === 'ZMio') return 'Zehner Millionen';
+                return 'Hunderter Millionen';
+            }
+            if (name.endsWith('T')) {
+                if (name === 'T') return 'Einer Tausender';
+                if (name === 'ZT') return 'Zehner Tausender';
+                return 'Hunderter Tausender';
+            }
+            if (name === 'H') return 'Hunderter';
+            if (name === 'Z') return 'Zehner';
+            return 'Einer';
+        }
+
+        // --- ÜBUNGS LOGIK ---
+
+        /**
+         * Startet eine neue Übung basierend auf dem Level.
+         */
+        function startExercise(level) {
+            exerciseArea.innerHTML = '<div class="flex justify-center items-center h-full"><p class="text-lg text-gray-500">Lade Aufgabe...</p></div>';
+            
+            setTimeout(() => {
+                if (level === 1) generateLevel1();
+                else if (level === 2) generateLevel2();
+                else if (level === 3) generateLevel3();
+            }, 300); // Kleine Verzögerung für den Ladeeffekt
+        }
+
+        /**
+         * Generiert eine zufällige Zahl im angegebenen Bereich (inklusive beider Grenzen).
+         */
+        function getRandomInt(min, max) {
+            return Math.floor(Math.random() * (max - min + 1)) + min;
+        }
+
+        /**
+         * Level 1: Stelle bestimmen (Welche Ziffer steht an welcher Stelle?)
+         */
+        function generateLevel1() {
+            // Zahl zwischen Hunderttausend und Zehn Milliarden (6 bis 11 Ziffern)
+            const numDigits = getRandomInt(6, 11); 
+            const number = getRandomInt(10**(numDigits - 1), 10**numDigits - 1).toString();
+            const paddedNumber = number.padStart(12, '0');
+            const digits = paddedNumber.split('');
+            
+            // Wähle eine Stelle (Index 1 bis 11, um die Hunderter Milliarden auszuschließen)
+            const chosenIndex = getRandomInt(1, 11); 
+
+            // Die Stelle (z.B. EMrd, ZT, H)
+            const pv = placeValues[chosenIndex];
+            
+            // Die gesuchte Ziffer
+            const correctDigit = digits[chosenIndex]; 
+
+            currentExercise = {
+                type: 1,
+                answer: correctDigit, // Die Ziffer, nicht der Wert!
+                number: number,
+                placeName: getPVSuffix(pv.name)
+            };
+
+            exerciseArea.innerHTML = `
+                <div class="bg-green-50 p-4 rounded-lg border-l-4 border-green-500 mb-6">
+                    <p class="text-lg font-semibold text-green-800">Aufgabe: ${formatNumber(parseInt(number))}</p>
+                </div>
+                <p class="text-xl font-medium mb-4">
+                    Welche **Ziffer** steht an der <span class="text-2xl font-bold text-green-600">${currentExercise.placeName}</span>-Stelle?
+                </p>
+                
+                <label for="exerciseInput" class="block text-gray-700 font-semibold mb-2">Dein Ergebnis (nur EINE Ziffer):</label>
+                <input type="text" id="exerciseInput" class="w-full p-3 text-xl border-2 border-gray-300 rounded-lg focus:outline-none focus:border-green-500 transition shadow-sm" placeholder="z.B. 7" maxlength="1">
+
+                <button onclick="checkAnswer()" class="mt-4 py-2 px-6 bg-green-500 text-white font-bold rounded-lg hover:bg-green-600 transition duration-150 shadow-md">
+                    Prüfen
+                </button>
+                <div id="feedback" class="mt-4 p-3 rounded-lg font-bold hidden"></div>
+                <button onclick="startExercise(1)" class="ml-2 mt-4 py-2 px-6 bg-gray-300 text-gray-800 font-bold rounded-lg hover:bg-gray-400 transition duration-150 shadow-md">
+                    Nächste Aufgabe
+                </button>
+            `;
+        }
+
+        /**
+         * Level 2: Zahlenschreibweise (Zahl in Worten -> Zahl in Ziffern)
+         */
+        function generateLevel2() {
+            const numDigits = getRandomInt(9, 12); // Zahl bis zu Hunderte Milliarden
+            let number = '';
+            do {
+                 number = getRandomInt(10**(numDigits - 1), 10**numDigits - 1).toString();
+            } while (number.length < 9 && numDigits > 9); // Sicherstellen, dass die Zahl mindestens Millionen hat, falls 12 Stellen gewählt
+
+            const paddedNumber = number.padStart(12, '0');
+            const digits = paddedNumber.split('');
+
+            // Konvertiere die Zahl in Wörter (mit HTML-Entfernung)
+            const numberInWordsHTML = fullNumberToGerman(digits);
+            const tempDiv = document.createElement('div');
+            tempDiv.innerHTML = numberInWordsHTML;
+            const numberInWords = tempDiv.textContent || tempDiv.innerText;
+
+            currentExercise = {
+                type: 2,
+                answer: number,
+                question: numberInWords
+            };
+
+            exerciseArea.innerHTML = `
+                <div class="bg-yellow-50 p-4 rounded-lg border-l-4 border-yellow-500 mb-6">
+                    <p class="text-lg font-semibold text-gray-800">Aufgabe: Schreibe die Zahl in Ziffern.</p>
+                </div>
+                <p class="text-xl font-medium mb-4">
+                    Die Zahl lautet: <span class="text-2xl font-bold text-yellow-600">${numberInWords}</span>
+                </p>
+                
+                <label for="exerciseInput" class="block text-gray-700 font-semibold mb-2">Dein Ergebnis (Ziffern):</label>
+                <input type="text" id="exerciseInput" class="w-full p-3 text-xl border-2 border-gray-300 rounded-lg focus:outline-none focus:border-yellow-500 transition shadow-sm" placeholder="z.B. 123456789">
+
+                <button onclick="checkAnswer()" class="mt-4 py-2 px-6 bg-yellow-500 text-white font-bold rounded-lg hover:bg-yellow-600 transition duration-150 shadow-md">
+                    Prüfen
+                </button>
+                <div id="feedback" class="mt-4 p-3 rounded-lg font-bold hidden"></div>
+                <button onclick="startExercise(2)" class="ml-2 mt-4 py-2 px-6 bg-gray-300 text-gray-800 font-bold rounded-lg hover:bg-gray-400 transition duration-150 shadow-md">
+                    Nächste Aufgabe
+                </button>
+            `;
+        }
+
+        /**
+         * Level 3: Ziffern-Rätsel (Größte/kleinste Zahl aus Karten bauen)
+         */
+        function generateLevel3() {
+            // Generiere 5 bis 7 einzigartige Ziffernkarten, inklusive einer Null-Chance
+            const cardsCount = getRandomInt(5, 7);
+            let availableCards = new Set();
+            while (availableCards.size < cardsCount) {
+                availableCards.add(getRandomInt(0, 9));
+            }
+            availableCards = Array.from(availableCards).sort(() => Math.random() - 0.5); // Mischen
+
+            const numLength = getRandomInt(4, cardsCount); // Die gewünschte Länge der zu bildenden Zahl
+            
+            // Zufällig entscheiden, ob größte oder kleinste Zahl gesucht ist
+            const findMax = Math.random() < 0.5;
+
+            // Optional: Endet die Zahl mit einer bestimmten Ziffer?
+            let endDigit = -1;
+            if (Math.random() < 0.4) {
+                const availableNonZero = availableCards.filter(d => d !== 0);
+                if (availableNonZero.length > 0) {
+                    endDigit = availableNonZero[getRandomInt(0, availableNonZero.length - 1)];
+                }
+            }
+
+            let questionText = '';
+            let correctAnswer = '';
+
+            // Karten-HTML
+            let cardsHTML = availableCards.map((c, i) => `<div class="card" style="--i:${i}">${c}</div>`).join('');
+
+
+            // Logik zur Berechnung der korrekten Antwort
+            let remainingCards = [...availableCards];
+            
+            if (endDigit !== -1) {
+                // Aufgabe c/d: Größte/kleinste Zahl, die auf X endet
+                questionText = `Bilde die **größtmögliche** ${numLength}-stellige Zahl, die auf ${endDigit} endet.`;
+                
+                // 1. Endziffer aus den verfügbaren Karten entfernen
+                const endIndex = remainingCards.indexOf(endDigit);
+                if (endIndex > -1) {
+                    remainingCards.splice(endIndex, 1);
+                }
+                
+                let prefixLength = numLength - 1;
+                
+                // 2. Präfix-Karten absteigend sortieren, um die größtmögliche Zahl zu erhalten
+                let prefixCards = remainingCards.sort((a, b) => b - a).slice(0, prefixLength);
+                
+                // 3. Ergebnis zusammensetzen
+                correctAnswer = prefixCards.join('') + endDigit.toString();
+
+            } else if (findMax) {
+                // Aufgabe a: Größte Zahl
+                questionText = `Bilde die **größtmögliche** ${numLength}-stellige Zahl.`;
+                // Absteigend sortieren und die ersten N nehmen
+                correctAnswer = remainingCards.sort((a, b) => b - a).slice(0, numLength).join('');
+            } else {
+                // Aufgabe b: Kleinste Zahl (Null darf nicht am Anfang stehen)
+                questionText = `Bilde die **kleinstmögliche** ${numLength}-stellige Zahl. (Null darf nicht am Anfang stehen.)`;
+                
+                let sortedCards = remainingCards.sort((a, b) => a - b);
+                
+                // Setze die kleinste Nicht-Null-Zahl an den Anfang
+                let firstDigitIndex = sortedCards.findIndex(d => d !== 0);
+                let firstDigit = sortedCards[firstDigitIndex];
+                
+                // Die restlichen Ziffern, die für die Plätze 2 bis N zur Verfügung stehen
+                let remainingForPrefix = sortedCards.filter((_, i) => i !== firstDigitIndex);
+                
+                // Die restlichen Ziffern (inklusive 0) werden für die restlichen Plätze in aufsteigender Reihenfolge verwendet
+                correctAnswer = firstDigit.toString() + remainingForPrefix.slice(0, numLength - 1).join('');
+            }
+            
+            currentExercise = {
+                type: 3,
+                answer: correctAnswer,
+                question: questionText
+            };
+
+            exerciseArea.innerHTML = `
+                <div class="bg-red-50 p-4 rounded-lg border-l-4 border-red-500 mb-6">
+                    <p class="text-lg font-semibold text-gray-800">Aufgabe: Rätsel mit Ziffernkarten</p>
+                </div>
+                
+                <p class="text-xl font-medium mb-4">${questionText}</p>
+                
+                <div class="flex flex-wrap justify-center mb-6">
+                    ${cardsHTML}
+                </div>
+
+                <label for="exerciseInput" class="block text-gray-700 font-semibold mb-2">Dein Ergebnis (Ziffern):</label>
+                <input type="text" id="exerciseInput" class="w-full p-3 text-xl border-2 border-gray-300 rounded-lg focus:outline-none focus:border-red-500 transition shadow-sm" placeholder="Gib die ${numLength}-stellige Zahl ein">
+
+                <button onclick="checkAnswer()" class="mt-4 py-2 px-6 bg-red-500 text-white font-bold rounded-lg hover:bg-red-600 transition duration-150 shadow-md">
+                    Prüfen
+                </button>
+                <div id="feedback" class="mt-4 p-3 rounded-lg font-bold hidden"></div>
+                <button onclick="startExercise(3)" class="ml-2 mt-4 py-2 px-6 bg-gray-300 text-gray-800 font-bold rounded-lg hover:bg-gray-400 transition duration-150 shadow-md">
+                    Nächste Aufgabe
+                </button>
+            `;
+        }
+        
+        /**
+         * Prüft die Eingabe des Benutzers.
+         */
+        function checkAnswer() {
+            if (!currentExercise) return;
+
+            const inputElement = document.getElementById('exerciseInput');
+            const feedback = document.getElementById('feedback');
+            
+            if (!inputElement || !feedback) return;
+
+            // Bereinige Eingabe: Punkte entfernen und trimmen
+            const userAnswer = inputElement.value.replace(/\./g, '').trim(); 
+            const correctAnswer = currentExercise.answer.replace(/\./g, '').trim();
+
+            feedback.classList.remove('hidden', 'bg-red-200', 'bg-green-200', 'text-red-800', 'text-green-800');
+            
+            let feedbackText = '';
+            
+            if (userAnswer === correctAnswer) {
+                feedback.classList.add('bg-green-200', 'text-green-800');
+                
+                // Zusätzliche Motivation und Stern
+                displayMotivation();
+                addStar();
+
+                if (currentExercise.type === 1) {
+                    feedbackText = `✅ Super gemacht! Die Ziffer ist korrekt: **${correctAnswer}**`;
+                } else {
+                    feedbackText = `✅ Super gemacht! Die Antwort ist richtig: **${formatNumber(parseInt(correctAnswer))}**`;
+                }
+            } else {
+                feedback.classList.add('bg-red-200', 'text-red-800');
+                if (currentExercise.type === 1) {
+                    feedbackText = `❌ Das war leider nicht die Ziffer an der **${currentExercise.placeName}**-Stelle. Korrekt wäre **${correctAnswer}**. Versuche es noch einmal oder starte die nächste Aufgabe!`;
+                } else {
+                    feedbackText = `❌ Das war leider nicht ganz richtig. Korrekt wäre **${formatNumber(parseInt(correctAnswer))}**. Versuche es noch einmal oder starte die nächste Aufgabe!`;
+                }
+            }
+            
+            feedback.innerHTML = feedbackText;
+            feedback.classList.remove('hidden');
+        }
+
+        // Starte die Initialisierung beim Laden der Seite
+        window.onload = function() {
+            initializeTable();
+            inputField.addEventListener('keyup', processNumber);
+            showView('pilot'); // Startet in der Pilot-Ansicht
+        };
+    </script>
+</body>
+</html>
